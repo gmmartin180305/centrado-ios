@@ -42,7 +42,7 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
     var onTapMarker: ((Int) -> Void)?
     var lastTargetID = -1
 
-    private(set) var center = CGPoint.zero
+    private(set) var viewCenter = CGPoint.zero
     private(set) var zoom: CGFloat = 1
     private var imageSize = CGSize.zero
     private let imageLayer = CALayer()
@@ -90,15 +90,15 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
     }
 
     func toScreen(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: bounds.midX + (p.x - center.x) * zoom, y: bounds.midY + (p.y - center.y) * zoom)
+        CGPoint(x: bounds.midX + (p.x - viewCenter.x) * zoom, y: bounds.midY + (p.y - viewCenter.y) * zoom)
     }
     func toImage(_ q: CGPoint) -> CGPoint {
-        CGPoint(x: center.x + (q.x - bounds.midX) / zoom, y: center.y + (q.y - bounds.midY) / zoom)
+        CGPoint(x: viewCenter.x + (q.x - bounds.midX) / zoom, y: viewCenter.y + (q.y - bounds.midY) / zoom)
     }
 
     private func clampCenter() {
-        center.x = min(max(center.x, 0), imageSize.width)
-        center.y = min(max(center.y, 0), imageSize.height)
+        viewCenter.x = min(max(viewCenter.x, 0), imageSize.width)
+        viewCenter.y = min(max(viewCenter.y, 0), imageSize.height)
     }
 
     private func applyTransform() {
@@ -106,7 +106,7 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
         CATransaction.setDisableActions(true)
         let t = CGAffineTransform(translationX: bounds.midX, y: bounds.midY)
             .scaledBy(x: zoom, y: zoom)
-            .translatedBy(x: -center.x, y: -center.y)
+            .translatedBy(x: -viewCenter.x, y: -viewCenter.y)
         imageLayer.setAffineTransform(t)
         imageLayer.magnificationFilter = zoom > 3 ? .nearest : .linear
         imageLayer.minificationFilter = .trilinear
@@ -118,13 +118,13 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
         lastTargetID = target.id
         let z = max(fitZoom, min(40, bounds.width / max(target.span, 1)))
         if !animated || bounds.width == 0 {
-            center = target.center; zoom = z; clampCenter(); applyTransform(); return
+            viewCenter = target.center; zoom = z; clampCenter(); applyTransform(); return
         }
         animate(to: target.center, zoom: z, follow: false)
     }
 
     private func animate(to c: CGPoint, zoom z: CGFloat, follow: Bool) {
-        anim = ((center, zoom), (c, z), CACurrentMediaTime(), follow)
+        anim = ((viewCenter, zoom), (c, z), CACurrentMediaTime(), follow)
         if link == nil {
             let l = CADisplayLink(target: self, selector: #selector(step))
             l.add(to: .main, forMode: .common)
@@ -137,33 +137,33 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
         let k = min(1, (CACurrentMediaTime() - a.t0) / 0.3)
         let e = CGFloat(1 - pow(1 - k, 3))
         zoom = exp(log(a.from.1) + (log(a.to.1) - log(a.from.1)) * e)
-        center = CGPoint(x: a.from.0.x + (a.to.0.x - a.from.0.x) * e, y: a.from.0.y + (a.to.0.y - a.from.0.y) * e)
+        viewCenter = CGPoint(x: a.from.0.x + (a.to.0.x - a.from.0.x) * e, y: a.from.0.y + (a.to.0.y - a.from.0.y) * e)
         applyTransform()
-        if a.follow && editing { onCenterChanged?(center) }
+        if a.follow && editing { onCenterChanged?(viewCenter) }
         if k >= 1 { anim = nil; link?.invalidate(); link = nil }
     }
 
     func zoomBy(_ f: CGFloat) {
-        animate(to: center, zoom: max(fitZoom, min(40, zoom * f)), follow: false)
+        animate(to: viewCenter, zoom: max(fitZoom, min(40, zoom * f)), follow: false)
     }
 
     /// Mueve el punto que se está editando en fracciones de píxel (para botones de ajuste fino).
     func nudge(dx: CGFloat, dy: CGFloat) {
         guard editing else { return }
-        center.x += dx; center.y += dy
+        viewCenter.x += dx; viewCenter.y += dy
         clampCenter(); applyTransform()
-        onCenterChanged?(center)
+        onCenterChanged?(viewCenter)
     }
 
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         anim = nil
         switch g.state {
-        case .began: panStart = center
+        case .began: panStart = viewCenter
         case .changed:
             let t = g.translation(in: self)
-            center = CGPoint(x: panStart.x - t.x / zoom, y: panStart.y - t.y / zoom)
+            viewCenter = CGPoint(x: panStart.x - t.x / zoom, y: panStart.y - t.y / zoom)
             clampCenter(); applyTransform()
-            if editing { onCenterChanged?(center) }
+            if editing { onCenterChanged?(viewCenter) }
         default: break
         }
     }
@@ -173,12 +173,12 @@ final class MarkCanvasView: UIView, UIGestureRecognizerDelegate {
         switch g.state {
         case .began:
             let loc = g.location(in: self)
-            pinchStart = (zoom, editing ? center : toImage(loc), loc)
+            pinchStart = (zoom, editing ? viewCenter : toImage(loc), loc)
         case .changed:
             zoom = max(fitZoom, min(40, pinchStart.zoom * g.scale))
             if !editing {
                 let loc = g.location(in: self)
-                center = CGPoint(x: pinchStart.anchor.x - (loc.x - bounds.midX) / zoom,
+                viewCenter = CGPoint(x: pinchStart.anchor.x - (loc.x - bounds.midX) / zoom,
                                  y: pinchStart.anchor.y - (loc.y - bounds.midY) / zoom)
                 clampCenter()
             }
