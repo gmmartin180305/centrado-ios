@@ -1,0 +1,114 @@
+name: iOS
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Subir a TestFlight"
+        type: boolean
+        default: true
+
+jobs:
+  compilar:
+    name: Compilar (sin firma)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar proyecto
+        working-directory: ios
+        run: xcodegen generate
+      - name: Compilar para el simulador
+        working-directory: ios
+        run: |
+          if xcodebuild -project Centrado.xcodeproj -scheme Centrado -configuration Debug \
+               -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > build.log 2>&1; then
+            echo "Compiló sin errores"
+          else
+            echo "Errores de compilación:"
+            grep -E "error:" build.log | sort -u | head -60
+            exit 1
+          fi
+
+  ipa:
+    name: Generar IPA sin firma (para Sideloadly)
+    needs: compilar
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar proyecto
+        working-directory: ios
+        run: xcodegen generate
+      - name: Compilar para iPhone sin firmar
+        working-directory: ios
+        run: |
+          xcodebuild -project Centrado.xcodeproj -scheme Centrado -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build -quiet
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Centrado.app Payload/
+          zip -qry Centrado.ipa Payload
+      - name: Guardar el IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Centrado-ipa
+          path: ios/Centrado.ipa
+          retention-days: 30
+
+  testflight:
+    name: Subir a TestFlight
+    needs: compilar
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar proyecto
+        working-directory: ios
+        run: xcodegen generate
+      - name: Llave de App Store Connect
+        run: |
+          mkdir -p "$HOME/private_keys"
+          printf '%s' "${{ secrets.ASC_KEY_P8 }}" > "$HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8"
+      - name: Archivar y firmar
+        working-directory: ios
+        run: |
+          xcodebuild -project Centrado.xcodeproj -scheme Centrado -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Centrado.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
+            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
+            PRODUCT_BUNDLE_IDENTIFIER="${{ secrets.BUNDLE_ID }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGN_STYLE=Automatic \
+            archive -quiet
+      - name: Exportar y subir
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Centrado.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
