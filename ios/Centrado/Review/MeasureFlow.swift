@@ -57,7 +57,7 @@ final class MeasureFlow: ObservableObject {
     let patientID: UUID
     let patientName: String
     let settings: AppSettings
-    private let cfg: EngineConfig
+    private var cfg: EngineConfig
 
     @Published private(set) var captures: [CaptureResult] = []
     @Published var reviewImage: CGImage?
@@ -79,6 +79,7 @@ final class MeasureFlow: ObservableObject {
         self.settings = settings
         self.cfg = EngineConfig(settings)
         ctl.mode = mode
+        ctl.configure(source: settings.cameraSource)
         ctl.onSamples = { [weak self] samples, blinks in self?.process(samples, blinks: blinks) }
     }
 
@@ -188,6 +189,17 @@ final class MeasureFlow: ObservableObject {
 
     func edit(_ step: MarkStep) { current = step }
 
+    /// Puntos detectados automáticamente que aún no se han revisado ni movido.
+    var detectedPending: Int {
+        steps.filter { autoSteps.contains($0) && !moved.contains($0) && !confirmed.contains($0) }.count
+    }
+
+    func acceptDetected() {
+        for s in steps where autoSteps.contains(s) && !moved.contains(s) { confirmed.insert(s) }
+        current = steps.first { !confirmed.contains($0) }
+        if current == nil { finishReview() }
+    }
+
     var markerKeys: [MarkStep] { steps.filter { $0 != current && points[$0] != nil } }
 
     var markerSpecs: [MarkerSpec] {
@@ -209,6 +221,12 @@ final class MeasureFlow: ObservableObject {
                                 b: CGPoint(x: foot.x + u.x * w, y: foot.y + u.y * w), color: UIColor(hex: 0xFF5A5D), dashed: false))
         }
         return out
+    }
+
+    /// Aplica el pantoscópico medido con el nivel y recalcula alturas y vértice.
+    func applyPanto(_ deg: Double) {
+        cfg.measuredPanto = deg
+        buildResult()
     }
 
     func finishReview() {
@@ -266,6 +284,8 @@ final class MeasureFlow: ObservableObject {
             let mOI = (captures.map { $0.monoOI }.median() ?? first.monoOI) + dOI
             m.farPD = far
             m.mono = EyePair(od: mOD, oi: mOI)
+            m.pantoDeg = cfg.measuredPanto ?? cfg.pantoDeg
+            m.pantoMeasured = cfg.measuredPanto != nil
             if let fm = fm {
                 m.heights = EyePair(od: fm.heightOD, oi: fm.heightOI)
                 m.vertex = EyePair(od: fm.vertexOD, oi: fm.vertexOI)
@@ -294,6 +314,7 @@ final class MeasureFlow: ObservableObject {
         m.spreadPD = spreadAcross
         m.scaleUsed = cfg.pdScale
         m.centerRef = settings.centerRef.rawValue
+        m.pantoSource = cfg.measuredPanto != nil ? "nivel" : (m.pantoMeasured ? "3D" : nil)
 
         var warns: [String] = []
         for c in captures { for w in c.warnings where !warns.contains(w) { warns.append(w) } }
@@ -301,7 +322,9 @@ final class MeasureFlow: ObservableObject {
             warns.insert(String(format: "Las capturas difieren %.1f mm. Toma otra para confirmar.", spreadAcross), at: 0)
         }
         if mode == .far, let fm = fm, !fm.vertexMeasured {
-            warns.append("No se pudo leer la profundidad del armazón; vértice y pantoscópico son valores supuestos.")
+            warns.append(cfg.measuredPanto != nil
+                         ? "No se pudo leer la profundidad del armazón; el vértice es un valor supuesto."
+                         : "No se pudo leer la profundidad del armazón; vértice y pantoscópico son valores supuestos.")
         }
         if let h1 = m.heights.od, let h2 = m.heights.oi, abs(h1 - h2) > 2 {
             warns.append("Las alturas difieren más de 2 mm. Revisa que el armazón esté derecho.")

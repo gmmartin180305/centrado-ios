@@ -22,6 +22,7 @@ struct EngineConfig {
     var useReflex = true
     var readingCm: Double = 40
     var pdScale: Double = 1
+    var measuredPanto: Double?     // medido con el nivel del celular (grados)
 
     init() {}
     init(_ s: AppSettings) {
@@ -205,6 +206,11 @@ enum MeasurementEngine {
             items.append(Item(sample: s, od: od, oi: oi, m: compose(s, od: od, oi: oi, cfg: cfg)))
         }
         guard items.count >= 3 else { return nil }
+        // Descarta cuadros borrosos o con la mirada desviada antes de promediar (si quedan suficientes).
+        if items.count >= 6, let sharpMed = items.map({ $0.m.sharp }).median() {
+            let good = items.filter { $0.m.sharp >= sharpMed * 0.6 && $0.m.gazeDeg < 12 }
+            if good.count >= 5 { items = good }
+        }
         let fars = items.map { $0.m.farPD }
         guard let med = fars.median(), let mad = fars.mad() else { return nil }
         let tol = Swift.max(0.0004, 3 * 1.4826 * mad)
@@ -234,6 +240,11 @@ enum MeasurementEngine {
         if avg({ $0.glare }) > 0.06 { warns.append("Hay reflejos del lente sobre la pupila. Inclina un poco el armazón o cambia la luz.") }
         if droppedBlink > 2 { warns.append("Hubo parpadeos durante la captura.") }
         let distCm = Double(avg({ $0.distance })) * 100
+        // Verificación cruzada con el modelo 3D de la cara de ARKit (detecta errores grandes de marcado).
+        let eyeModelPD = Double(abs(best.sample.rightEye.translation.x - best.sample.leftEye.translation.x)) * 1000
+        if mode == .far && eyeModelPD > 40 && abs(mm({ $0.farPD }) - eyeModelPD) > 5 {
+            warns.append(String(format: "La DP medida (%.1f) difiere %.1f mm del modelo 3D de la cara. Revisa los puntos de las pupilas.", mm({ $0.farPD }), abs(mm({ $0.farPD }) - eyeModelPD)))
+        }
         if mode == .far && (distCm < 30 || distCm > 60) { warns.append(String(format: "Distancia poco común (%.0f cm).", distCm)) }
 
         return CaptureResult(mode: mode,
@@ -305,7 +316,23 @@ enum MeasurementEngine {
         var vertexMeasured = false
         var pantoMeasured = false
 
-        if !bottoms.isEmpty && !tops.isEmpty && all.count >= 3 {
+        if let lp = cfg.measuredPanto {
+            // Pantoscópico medido con el nivel: el plano del armazón se orienta con ese ángulo
+            // (respecto a la vertical) y solo su posición sale de la profundidad.
+            let up = V3(0, 1, 0)
+            var zh = z - up * simd_dot(z, up)
+            if simd_length(zh) < 1e-3 { zh = z }
+            zh = simd_normalize(zh)
+            let r = Float(lp) * .pi / 180
+            n = simd_normalize(zh * cos(r) - up * sin(r))
+            pantoMeasured = true
+            if !all.isEmpty {
+                var m = V3(0, 0, 0)
+                for P in all { m += P }
+                p0 = m / Float(all.count)
+                vertexMeasured = true
+            }
+        } else if !bottoms.isEmpty && !tops.isEmpty && all.count >= 3 {
             // Plano z = a·x + b·y + c en coordenadas de la cara (mínimos cuadrados).
             var A = simd_double3x3(0)
             var B = simd_double3(0, 0, 0)

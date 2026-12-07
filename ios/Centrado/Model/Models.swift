@@ -28,6 +28,7 @@ struct MeasurementResult: Codable, Identifiable, Hashable {
     var vertexMeasured = false
     var pantoDeg: Double?
     var pantoMeasured = false
+    var pantoSource: String?       // "nivel", "3D" o nil (supuesto)
     var boxA = EyePair()
     var boxB = EyePair()
     var dbl: Double?
@@ -66,7 +67,10 @@ extension MeasurementResult {
             if heights.od != nil || heights.oi != nil { lines.append("Altura: OD \(f(heights.od)) / OI \(f(heights.oi)) mm") }
             if let n = nearPD { lines.append("DP cerca (\(Int((nearDistanceCm ?? 40).rounded())) cm): \(f(n)) mm") }
             if vertex.od != nil { lines.append("Vértice: OD \(f(vertex.od)) / OI \(f(vertex.oi)) mm\(vertexMeasured ? "" : " (supuesto)")") }
-            if let p = pantoDeg { lines.append("Pantoscópico: \(String(format: "%.0f", p))°\(pantoMeasured ? "" : " (supuesto)")") }
+            if let p = pantoDeg {
+                let src = pantoSource == "nivel" ? " (nivel)" : (pantoMeasured ? "" : " (supuesto)")
+                lines.append("Pantoscópico: \(String(format: pantoSource == "nivel" ? "%.1f" : "%.0f", p))°\(src)")
+            }
             if boxA.od != nil || dbl != nil {
                 lines.append("Armazón: A \(f(boxA.od ?? boxA.oi)) · B \(f(boxB.od ?? boxB.oi)) · DBL \(f(dbl)) mm")
             }

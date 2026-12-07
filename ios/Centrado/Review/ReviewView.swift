@@ -67,6 +67,11 @@ struct ReviewView: View {
                 Text("Toca un punto para corregirlo").font(.footnote).foregroundColor(Theme.tinta3)
             }
 
+            if flow.current != nil && flow.detectedPending >= 2 {
+                Button("Se ve bien: aceptar los \(flow.detectedPending) puntos detectados") { flow.acceptDetected() }
+                    .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.azul)
+            }
+
             HStack(spacing: 10) {
                 if flow.current != nil {
                     Button("Atrás") { flow.back() }

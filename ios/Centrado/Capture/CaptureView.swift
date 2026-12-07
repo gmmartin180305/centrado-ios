@@ -17,6 +17,7 @@ struct CaptureView: View {
     @ObservedObject var ctl: FaceCaptureController
     @EnvironmentObject var settings: AppSettings
     let onCancel: () -> Void
+    @State private var noLidar = false
 
     var body: some View {
         ZStack {
@@ -38,7 +39,11 @@ struct CaptureView: View {
                         .foregroundColor(ctl.status.ready ? .white : Theme.tinta)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .animation(.easeOut(duration: 0.2), value: ctl.status.ready)
-                    Color.clear.frame(width: 44, height: 44)
+                    RoundIcon(system: settings.voiceGuide ? "speaker.wave.2.fill" : "speaker.slash.fill") {
+                        settings.voiceGuide.toggle()
+                        ctl.voiceEnabled = settings.voiceGuide
+                        if !settings.voiceGuide { Voice.shared.stop() }
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
@@ -51,8 +56,14 @@ struct CaptureView: View {
                     StatusPill(label: "De frente", grade: ctl.status.front)
                     StatusPill(label: "Altura", grade: ctl.status.height)
                 }
+                if ctl.source == .rear {
+                    Text("Cámara trasera: tú ves la pantalla. Pídele al paciente que mire la lente de la cámara.")
+                        .font(.footnote).foregroundColor(.white.opacity(0.85))
+                        .multilineTextAlignment(.center).padding(.horizontal, 24)
+                }
                 HStack(spacing: 6) {
                     StatusPill(label: ctl.status.distanceCm.map { "\($0) cm" } ?? "Distancia", grade: ctl.status.distance)
+                    if ctl.source == .front { StatusPill(label: "Mirada", grade: ctl.status.gaze) }
                     StatusPill(label: "Quieto", grade: ctl.status.still)
                 }
 
@@ -76,19 +87,48 @@ struct CaptureView: View {
                     }
                     .accessibilityLabel("Capturar")
 
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                    HStack {
+                        Spacer()
+                        Button {
+                            if ctl.source == .front && !FaceCaptureController.rearSupported { noLidar = true; return }
+                            ctl.flip()
+                            settings.cameraSource = ctl.source
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                                .font(.system(size: 22, weight: .semibold))
+                                .frame(width: 56, height: 56)
+                                .background(Color.white.opacity(0.18))
+                                .foregroundColor(.white)
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Voltear cámara")
+                        .disabled(ctl.phase != .live)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 12)
             }
 
             if ctl.phase != .live {
-                BurstOverlay(phase: ctl.phase, progress: ctl.burstProgress, side: settings.cameraSide)
+                if ctl.source == .front {
+                    BurstOverlay(phase: ctl.phase, progress: ctl.burstProgress, side: settings.cameraSide)
+                } else {
+                    RearBurstOverlay(phase: ctl.phase, progress: ctl.burstProgress)
+                }
             }
         }
         .statusBarHidden(true)
+        .alert("Este celular no tiene LiDAR", isPresented: $noLidar) {
+            Button("Entendido", role: .cancel) {}
+        } message: {
+            Text("La cámara trasera necesita el sensor LiDAR (iPhone Pro o iPad Pro). Sigue con la cámara frontal; la guía por voz te dice qué hacer.")
+        }
         .onAppear {
             ctl.autoCapture = settings.autoCapture
+            ctl.voiceEnabled = settings.voiceGuide
+            ctl.rearLight = settings.rearLight
+            ctl.configure(source: settings.cameraSource)
             ctl.framesTarget = settings.framesPerCapture
             ctl.start()
             UIApplication.shared.isIdleTimerDisabled = true
@@ -132,6 +172,31 @@ struct BurstOverlay: View {
             HStack { patch.frame(width: 46, height: 140).padding(.leading, 2); Spacer() }
         case .right:
             HStack { Spacer(); patch.frame(width: 46, height: 140).padding(.trailing, 2) }
+        }
+    }
+}
+
+/// Con la cámara trasera la pantalla mira al óptico: solo se muestra el avance.
+struct RearBurstOverlay: View {
+    let phase: FaceCaptureController.Phase
+    let progress: Double
+
+    var body: some View {
+        VStack {
+            VStack(spacing: 10) {
+                if phase == .bursting {
+                    Text("Capturando… que no se mueva").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    ProgressView(value: progress).tint(Theme.azulLuz).frame(width: 200)
+                } else {
+                    ProgressView().tint(.white)
+                    Text("Calculando…").font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                }
+            }
+            .padding(18)
+            .background(Theme.marino.opacity(0.8))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.top, 70)
+            Spacer()
         }
     }
 }

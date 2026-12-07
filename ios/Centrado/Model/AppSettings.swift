@@ -25,6 +25,17 @@ enum CameraSide: String, CaseIterable, Identifiable {
     }
 }
 
+enum CaptureSource: String, CaseIterable, Identifiable {
+    case front, rear
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .front: return "Frontal (Face ID)"
+        case .rear: return "Trasera (LiDAR)"
+        }
+    }
+}
+
 final class AppSettings: ObservableObject {
     private let d = UserDefaults.standard
 
@@ -38,6 +49,10 @@ final class AppSettings: ObservableObject {
     @Published var measureFrame: Bool { didSet { d.set(measureFrame, forKey: "measureFrame") } }
     @Published var centerRef: CenterReference { didSet { d.set(centerRef.rawValue, forKey: "centerRef") } }
     @Published var cameraSide: CameraSide { didSet { d.set(cameraSide.rawValue, forKey: "cameraSide") } }
+    @Published var voiceGuide: Bool { didSet { d.set(voiceGuide, forKey: "voiceGuide") } }
+    @Published var cameraSource: CaptureSource { didSet { d.set(cameraSource.rawValue, forKey: "cameraSource") } }
+    @Published var rearLight: Bool { didSet { d.set(rearLight, forKey: "rearLight") } }
+    @Published var levelOffset: Double { didSet { d.set(levelOffset, forKey: "levelOffset") } }
 
     init() {
         crMM = d.object(forKey: "crMM") as? Double ?? 13.5
@@ -45,10 +60,14 @@ final class AppSettings: ObservableObject {
         pantoDeg = d.object(forKey: "pantoDeg") as? Double ?? 8
         readingCm = d.object(forKey: "readingCm") as? Double ?? 40
         autoCapture = d.object(forKey: "autoCapture") as? Bool ?? true
-        framesPerCapture = d.object(forKey: "framesPerCapture") as? Int ?? 12
+        framesPerCapture = d.object(forKey: "framesPerCapture") as? Int ?? 16
         pdScale = d.object(forKey: "pdScale") as? Double ?? 1
         measureFrame = d.object(forKey: "measureFrame") as? Bool ?? false
         centerRef = CenterReference(rawValue: d.string(forKey: "centerRef") ?? "") ?? .reflex
         cameraSide = CameraSide(rawValue: d.string(forKey: "cameraSide") ?? "") ?? .top
+        voiceGuide = d.object(forKey: "voiceGuide") as? Bool ?? true
+        cameraSource = CaptureSource(rawValue: d.string(forKey: "cameraSource") ?? "") ?? .front
+        rearLight = d.object(forKey: "rearLight") as? Bool ?? true
+        levelOffset = d.object(forKey: "levelOffset") as? Double ?? 0
     }
 }

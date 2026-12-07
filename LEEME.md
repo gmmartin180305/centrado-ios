@@ -103,3 +103,23 @@ ios/Centrado/Review        marcado con mira fija y flujo de medición
 ios/Centrado/UI            inicio, resultados, pacientes, validación, ajustes
 .github/workflows/ios.yml  compilación en la nube y subida a TestFlight
 ```
+
+## Novedades (v0.7)
+- Guía por voz en español durante la captura (se activa/desactiva con el altavoz o en Ajustes) y vibración cuando todo está listo.
+- Nuevo indicador "Mirada": la captura automática espera a que el paciente mire directo a la cámara.
+- 16 fotos por captura por defecto; se descartan las borrosas o con la mirada desviada antes de promediar.
+- Verificación cruzada de la DP contra el modelo 3D de la cara: avisa si hay una diferencia grande (>5 mm).
+- Botón "aceptar los N puntos detectados" en la revisión para ir más rápido.
+
+## Novedades (v0.8)
+- **Voltear la cámara** (botón junto al disparador, o en "Nueva medición"):
+  - Frontal (Face ID / TrueDepth): la pantalla mira al paciente; la voz guía.
+  - Trasera (LiDAR, solo iPhone Pro / iPad Pro): el óptico sostiene el celular y ve la pantalla.
+    Vision localiza ojos y nariz, el LiDAR da la distancia real y se usa el mismo motor de medición.
+    Durante la ráfaga se enciende una luz tenue junto a la lente: sirve de punto de fijación y da el reflejo corneal.
+- **Ángulo pantoscópico con el nivel del celular** (±0.5°):
+  paciente en postura natural mirando lejos; se apoya la parte trasera del celular sobre el lente,
+  tocando el aro arriba y abajo; se fija solo cuando está quieto. Se puede medir OD y OI y usar el promedio.
+  El valor reorienta el plano del armazón y recalcula alturas y vértice.
+  Calibración opcional una sola vez contra el marco de una puerta.
+  Disponible en Resultados ("Medir con el nivel del celular") y como herramienta en la pantalla de inicio.

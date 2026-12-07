@@ -9,6 +9,7 @@ struct ResultView: View {
     @State private var refOD = ""
     @State private var refOI = ""
     @State private var shareImage: UIImage?
+    @State private var showLevel = false
 
     var body: some View {
         ScrollView {
@@ -26,7 +27,7 @@ struct ResultView: View {
                     hero(m)
 
                     if m.mode == .far {
-                        RxTable(m: m)
+                        RxTable(m: m) { showLevel = true }
                         if m.boxA.od != nil || m.dbl != nil { FrameTable(m: m) }
                     }
 
@@ -73,6 +74,13 @@ struct ResultView: View {
             }
         }
         .background(Theme.fondo.ignoresSafeArea())
+        .sheet(isPresented: $showLevel) {
+            PantoLevelView { v in
+                flow.applyPanto(v)
+                shareImage = flow.annotatedImage()
+                if let pid = flow.savedTo, let m = flow.result { store.update(m, in: pid) }
+            }
+        }
         .onAppear {
             if shareImage == nil { shareImage = flow.annotatedImage() }
             if let r = flow.result?.reference {
@@ -177,6 +185,7 @@ struct QualityBadge: View {
 
 struct RxTable: View {
     let m: MeasurementResult
+    var onMeasurePanto: (() -> Void)? = nil
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -194,11 +203,27 @@ struct RxTable: View {
             if let p = m.pantoDeg {
                 Divider()
                 HStack {
-                    Text("Pantoscópico" + (m.pantoMeasured ? "" : "*")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.tinta2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pantoscópico" + (m.pantoMeasured ? "" : "*")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.tinta2)
+                        Text(m.pantoSource == "nivel" ? "medido con el nivel" : (m.pantoSource == "3D" ? "estimado en 3D" : "valor supuesto"))
+                            .font(.caption).foregroundColor(m.pantoSource == "nivel" ? Theme.ok : Theme.tinta3)
+                    }
                     Spacer()
-                    Text("\(fmt(p, 0))°").font(.system(size: 20, weight: .bold)).monospacedDigit()
+                    Text("\(fmt(p, m.pantoSource == "nivel" ? 1 : 0))°").font(.system(size: 20, weight: .bold)).monospacedDigit()
                 }
                 .padding(.vertical, 10)
+                if let action = onMeasurePanto {
+                    Button(action: action) {
+                        Label(m.pantoSource == "nivel" ? "Medir otra vez con el nivel" : "Medir con el nivel del celular (más preciso)",
+                              systemImage: "level")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Theme.azul.opacity(0.08))
+                            .foregroundColor(Theme.azul)
+                            .clipShape(Capsule())
+                    }
+                    .padding(.bottom, 6)
+                }
             }
             if !m.vertexMeasured || !m.pantoMeasured {
                 Text("* valor supuesto (no se pudo medir con profundidad)").font(.caption).foregroundColor(Theme.tinta3)

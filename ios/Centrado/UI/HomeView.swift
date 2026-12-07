@@ -6,6 +6,8 @@ struct HomeView: View {
     @State private var showNew = false
     @State private var showSettings = false
     @State private var flow: MeasureFlow?
+    @State private var showLevel = false
+    @State private var levelValue: Double?
 
     var body: some View {
         NavigationStack {
@@ -33,13 +35,14 @@ struct HomeView: View {
                     .font(.system(size: 36, weight: .heavy))
                     .tracking(-1)
 
-                    if !FaceCaptureController.isSupported {
-                        WarningRow(text: "Este dispositivo no tiene cámara TrueDepth (Face ID). La app necesita un iPhone o iPad con Face ID.")
+                    if !FaceCaptureController.anySupported {
+                        WarningRow(text: "Este dispositivo no tiene cámara TrueDepth (Face ID) ni LiDAR. La app necesita un iPhone o iPad con Face ID.")
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Sin tarjeta ni cinta: la cámara de Face ID mide la distancia sola.", systemImage: "faceid")
-                        Label("Ráfaga de 12 fotos con profundidad; se usa la mediana.", systemImage: "square.stack.3d.up")
+                        Label("Ráfaga de 16 fotos con profundidad; se descartan las malas.", systemImage: "square.stack.3d.up")
+                        Label("Cámara frontal o trasera: voltéala durante la captura.", systemImage: "arrow.triangle.2.circlepath.camera")
                         Label("Reflejo corneal, como un pupilómetro.", systemImage: "sun.max")
                     }
                     .font(.system(size: 15))
@@ -50,7 +53,21 @@ struct HomeView: View {
                         Label("Nueva medición", systemImage: "camera.fill")
                     }
                     .buttonStyle(PillButtonStyle(background: Theme.rojo))
-                    .disabled(!FaceCaptureController.isSupported)
+                    .disabled(!FaceCaptureController.anySupported)
+
+                    Button { showLevel = true } label: {
+                        HStack {
+                            Image(systemName: "level").foregroundColor(Theme.azul)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Nivel pantoscópico").font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.tinta)
+                                Text(levelValue.map { "Última lectura: \(fmt($0))°" } ?? "Apoya el celular en el lente · ±0.5°")
+                                    .font(.footnote).foregroundColor(Theme.tinta3)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundColor(Theme.tinta3)
+                        }
+                        .card()
+                    }
 
                     NavigationLink {
                         ValidationView()
@@ -97,6 +114,7 @@ struct HomeView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showLevel) { PantoLevelView { levelValue = $0 } }
         .fullScreenCover(item: $flow) { f in
             MeasureFlowView(flow: f) { flow = nil }
         }
@@ -157,6 +175,16 @@ struct NewMeasurementSheet: View {
                 Text("Cerca (lectura)").tag(CaptureMode.near)
             }
             .pickerStyle(.segmented)
+            if FaceCaptureController.isSupported && FaceCaptureController.rearSupported {
+                Picker("Cámara", selection: $settings.cameraSource) {
+                    ForEach(CaptureSource.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(settings.cameraSource == .rear
+                     ? "Tú sostienes el celular y ves la pantalla. El paciente mira la lente trasera."
+                     : "La pantalla mira al paciente; la guía por voz te dice cuándo está listo.")
+                    .font(.footnote).foregroundColor(Theme.tinta3)
+            }
             if mode == .far {
                 Toggle("Medir también el armazón (A, B, DBL)", isOn: $settings.measureFrame)
                     .font(.system(size: 15))

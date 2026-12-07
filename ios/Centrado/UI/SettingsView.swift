@@ -19,15 +19,29 @@ struct SettingsView: View {
                     Stepper(value: $settings.crMM, in: 10...16, step: 0.5) { row("Córnea → centro de rotación", "\(fmt(settings.crMM)) mm") }
                     Stepper(value: $settings.vertexMM, in: 6...20, step: 0.5) { row("Vértice si no se puede medir", "\(fmt(settings.vertexMM)) mm") }
                     Stepper(value: $settings.pantoDeg, in: 0...20, step: 1) { row("Pantoscópico si no se puede medir", "\(fmt(settings.pantoDeg, 0))°") }
+                    if settings.levelOffset != 0 {
+                        HStack {
+                            row("Calibración del nivel", String(format: "%.1f°", settings.levelOffset))
+                            Button("Quitar") { settings.levelOffset = 0 }
+                        }
+                    }
                     Stepper(value: $settings.readingCm, in: 25...60, step: 1) { row("Distancia de lectura", "\(fmt(settings.readingCm, 0)) cm") }
                 }
 
                 Section {
                     Toggle("Captura automática", isOn: $settings.autoCapture)
+                    Toggle("Guía por voz", isOn: $settings.voiceGuide)
+                    if FaceCaptureController.rearSupported {
+                        Picker("Cámara al empezar", selection: $settings.cameraSource) {
+                            ForEach(CaptureSource.allCases) { Text($0.label).tag($0) }
+                        }
+                        Toggle("Luz trasera al capturar", isOn: $settings.rearLight)
+                    }
                     Picker("Fotos por captura", selection: $settings.framesPerCapture) {
                         Text("8").tag(8)
                         Text("12").tag(12)
                         Text("16").tag(16)
+                        Text("20").tag(20)
                     }
                     Toggle("Medir armazón (A, B, DBL)", isOn: $settings.measureFrame)
                     Picker("Cámara frontal (en vertical)", selection: $settings.cameraSide) {

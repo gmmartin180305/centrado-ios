@@ -72,6 +72,36 @@ struct DepthMap {
         values = out
     }
 
+    /// Profundidad de la cámara trasera (LiDAR, ARKit sceneDepth). Se descartan los puntos de baja confianza.
+    init?(pixelBuffer pb: CVPixelBuffer, confidence cb: CVPixelBuffer? = nil) {
+        guard CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_DepthFloat32 else { return nil }
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
+        let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
+        let bpr = CVPixelBufferGetBytesPerRow(pb)
+        var out = [Float](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let row = (base + y * bpr).assumingMemoryBound(to: Float32.self)
+            for x in 0..<w { out[y * w + x] = row[x] }
+        }
+        if let cb = cb {
+            CVPixelBufferLockBaseAddress(cb, .readOnly)
+            if let cbase = CVPixelBufferGetBaseAddress(cb),
+               CVPixelBufferGetWidth(cb) == w, CVPixelBufferGetHeight(cb) == h {
+                let cbpr = CVPixelBufferGetBytesPerRow(cb)
+                for y in 0..<h {
+                    let row = (cbase + y * cbpr).assumingMemoryBound(to: UInt8.self)
+                    for x in 0..<w where row[x] < 1 { out[y * w + x] = 0 }
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(cb, .readOnly)
+        }
+        width = w
+        height = h
+        values = out
+    }
+
     /// Valores válidos dentro de un anillo (en píxeles de la imagen a color) alrededor de un punto.
     func values(around p: V2, imageWidth W: Int, imageHeight H: Int, radius r: Float, inner ri: Float) -> [Float] {
         let sx = Float(width) / Float(W), sy = Float(height) / Float(H)
