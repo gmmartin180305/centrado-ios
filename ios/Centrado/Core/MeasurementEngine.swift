@@ -324,7 +324,9 @@ enum MeasurementEngine {
             if simd_length(zh) < 1e-3 { zh = z }
             zh = simd_normalize(zh)
             let r = Float(lp) * .pi / 180
-            n = simd_normalize(zh * cos(r) - up * sin(r))
+            let fwd: V3 = zh * cos(r)
+            let tilt: V3 = up * sin(r)
+            n = simd_normalize(fwd - tilt)
             pantoMeasured = true
             if !all.isEmpty {
                 var m = V3(0, 0, 0)

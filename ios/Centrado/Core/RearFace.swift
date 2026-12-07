@@ -122,7 +122,9 @@ enum RearFace {
         let mid = (apexR + apexL) / 2
         guard simd_dot(z, cam.position - mid) > 0 else { return nil }
 
-        let cR = apexR - z * 0.0115, cL = apexL - z * 0.0115
+        let back: V3 = z * Float(0.0115)
+        let cR: V3 = apexR - back
+        let cL: V3 = apexL - back
         var origin = (cR + cL) / 2
         if let n = lm.nose {
             let pn = cam.unproject(n, depth: (zR + zL) / 2)

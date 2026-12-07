@@ -317,7 +317,13 @@ final class FaceCaptureController: NSObject, ObservableObject, ARSessionDelegate
 
     private func rearCamera(_ frame: ARFrame) -> PinholeCamera {
         let T = frame.camera.transform
-        let ahead = T.translation - T.zAxis * 0.4 + T.xAxis * 0.05 + T.yAxis * 0.03
+        let forward: V3 = T.zAxis * Float(-0.4)
+        let right: V3 = T.xAxis * Float(0.05)
+        let upward: V3 = T.yAxis * Float(0.03)
+        var ahead: V3 = T.translation
+        ahead += forward
+        ahead += right
+        ahead += upward
         return verifiedCamera(frame: frame, point: ahead)
     }
 
